@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Multi Language Speech to English</title>
+
+<style>
+body{font-family:Arial;background:#eef2f7;padding:30px}
+.container{
+  max-width:1000px;
+  margin:auto;
+  background:#fff;
+  padding:25px;
+  border-radius:12px
+}
+button{
+  padding:10px 16px;
+  margin:6px;
+  font-size:14px;
+  cursor:pointer
+}
+select{
+  padding:8px;
+  font-size:14px
+}
+textarea{
+  width:100%;
+  height:120px;
+  margin-top:10px;
+  font-size:15px;
+  padding:10px
+}
+.status{font-weight:bold;margin:10px 0}
+.green{color:green}
+.red{color:red}
+.section{margin-top:20px}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h2>🎤 Speech → English Text (Multi-Language)</h2>
+
+<label><b>Select Speech Language:</b></label>
+<select id="language">
+  <option value="te">Telugu → English</option>
+  <option value="en">English → English</option>
+  <option value="ur">Urdu → English</option>
+</select>
+
+<br><br>
+
+<button onclick="startSpeech()">Start</button>
+<button onclick="stopSpeech()">Stop</button>
+<button onclick="clearAll()">Clear</button>
+
+<div class="status">
+Status: <span id="status" class="red">Stopped</span>
+</div>
+
+<div class="section">
+<h3>Original Speech Text</h3>
+<button onclick="copyText('sourceText')">📋 Copy</button>
+<textarea id="sourceText"></textarea>
+</div>
+
+<div class="section">
+<h3>English Output</h3>
+<button onclick="copyText('englishText')">📋 Copy</button>
+<button onclick="speakEnglish()">🔊 Speak</button>
+<textarea id="englishText"></textarea>
+</div>
+</div>
+
+<script>
+let recognition;
+let finalText = "";
+let translateTimer = null;
+
+/* ---------- START ---------- */
+function startSpeech(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){
+    alert("Use Chrome or Edge browser");
+    return;
+  }
+
+  finalText = "";
+  const lang = document.getElementById("language").value;
+
+  recognition = new SR();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+
+  recognition.lang =
+    lang === "te" ? "te-IN" :
+    lang === "ur" ? "ur-PK" :
+    "en-US";
+
+  recognition.onresult = e => {
+    let interim = "";
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      if(e.results[i].isFinal){
+        finalText += e.results[i][0].transcript + " ";
+      } else {
+        interim += e.results[i][0].transcript;
+      }
+    }
+
+    const fullText = finalText + interim;
+    document.getElementById("sourceText").value = fullText;
+
+    if(lang === "en"){
+      document.getElementById("englishText").value = fullText;
+    } else {
+      debounceTranslate(fullText, lang);
+    }
+  };
+
+  recognition.onstart = ()=>{
+    document.getElementById("status").textContent = "Listening...";
+    document.getElementById("status").className = "green";
+  };
+
+  recognition.onend = ()=>{
+    document.getElementById("status").textContent = "Stopped";
+    document.getElementById("status").className = "red";
+  };
+
+  recognition.start();
+}
+
+/* ---------- STOP ---------- */
+function stopSpeech(){
+  if(recognition) recognition.stop();
+}
+
+/* ---------- DEBOUNCE ---------- */
+function debounceTranslate(text, lang){
+  if(translateTimer) clearTimeout(translateTimer);
+  translateTimer = setTimeout(()=>translate(text, lang),600);
+}
+
+/* ---------- TRANSLATE ---------- */
+function translate(text, lang){
+  if(!text.trim()) return;
+
+  fetch("https://libretranslate.de/translate",{
+    method:"POST",
+    headers:{
+      "Content-Type":"application/json",
+      "Accept":"application/json"
+    },
+    body:JSON.stringify({
+      q:text,
+      source:lang,
+      target:"en"
+    })
+  })
+  .then(r=>r.json())
+  .then(d=>{
+    if(d.translatedText){
+      document.getElementById("englishText").value = d.translatedText;
+    } else fallback(text, lang);
+  })
+  .catch(()=>fallback(text, lang));
+}
+
+/* ---------- FALLBACK ---------- */
+function fallback(text, lang){
+  fetch("https://api.mymemory.translated.net/get?q="
+    + encodeURIComponent(text) + "&langpair=" + lang + "|en")
+  .then(r=>r.json())
+  .then(d=>{
+    document.getElementById("englishText").value =
+      d.responseData.translatedText;
+  });
+}
+
+/* ---------- COPY ---------- */
+function copyText(id){
+  const el = document.getElementById(id);
+  el.select();
+  el.setSelectionRange(0,99999);
+  document.execCommand("copy");
+  alert("Copied!");
+}
+
+/* ---------- SPEAK ---------- */
+function speakEnglish(){
+  const text = document.getElementById("englishText").value;
+  if(!text.trim()) return;
+
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "en-US";
+  speechSynthesis.speak(utterance);
+}
+
+/* ---------- CLEAR ---------- */
+function clearAll(){
+  finalText="";
+  document.getElementById("sourceText").value="";
+  document.getElementById("englishText").value="";
+}
+</script>
+
+</body>
+</html>
